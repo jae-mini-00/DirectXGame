@@ -52,8 +52,8 @@ bool Collision::Intersects(const WorldCollider& a, const WorldCollider& b)
                 return Collision::IntersectsAABBCapsule(value2, value1);
             else if constexpr (std::is_same_v<T2, WorldCapsule> && std::is_same_v<T1, WorldSphere>)
                 return Collision::IntersectsCapsuleSphere(value2, value1);
-            return
-                false;
+            else
+                return false;
         }, a, b);
 }
 
@@ -247,22 +247,22 @@ WorldSphere Collision::ToWorldSphere(const SphereCollider& collider, const Direc
 
 bool Collision::IntersectsCapsule(const WorldCapsule& a, const WorldCapsule& b)
 {
-    float dAx = a.pointB.x - a.pointA.x;
-    float dBx = b.pointB.x - b.pointA.x;
-    float rx = a.pointA.x - b.pointA.x;
-    float dAy = a.pointB.y - a.pointA.y;
-    float dBy = b.pointB.y - b.pointA.y;
-    float ry = a.pointA.y - b.pointA.y;
-    float dAz = a.pointB.z - a.pointA.z;
-    float dBz = b.pointB.z - b.pointA.z;
-    float rz = a.pointA.z - b.pointA.z;
-    float lengthSquaredA = dAx * dAx + dAy * dAy + dAz * dAz;
-    float lengthSquaredB = dBx * dBx + dBy * dBy + dBz * dBz;
-    float dotAB = dAx * dBx + dAy * dBy + dAz * dBz;
-    float dotAR = dAx * rx + dAy * ry + dAz * rz;
-    float dotBR = dBx * rx + dBy * ry + dBz * rz;
-    float s = 0.0f;
-    float t = 0.0f;
+    const double dAx = static_cast<double>(a.pointB.x) - a.pointA.x;
+    const double dBx = static_cast<double>(b.pointB.x) - b.pointA.x;
+    const double rx = static_cast<double>(a.pointA.x) - b.pointA.x;
+    const double dAy = static_cast<double>(a.pointB.y) - a.pointA.y;
+    const double dBy = static_cast<double>(b.pointB.y) - b.pointA.y;
+    const double ry = static_cast<double>(a.pointA.y) - b.pointA.y;
+    const double dAz = static_cast<double>(a.pointB.z) - a.pointA.z;
+    const double dBz = static_cast<double>(b.pointB.z) - b.pointA.z;
+    const double rz = static_cast<double>(a.pointA.z) - b.pointA.z;
+    const double lengthSquaredA = dAx * dAx + dAy * dAy + dAz * dAz;
+    const double lengthSquaredB = dBx * dBx + dBy * dBy + dBz * dBz;
+    const double dotAB = dAx * dBx + dAy * dBy + dAz * dBz;
+    const double dotAR = dAx * rx + dAy * ry + dAz * rz;
+    const double dotBR = dBx * rx + dBy * ry + dBz * rz;
+    double s = 0.0;
+    double t = 0.0;
 
     constexpr float EPSILON = 1e-6f;
 
@@ -274,40 +274,48 @@ bool Collision::IntersectsCapsule(const WorldCapsule& a, const WorldCapsule& b)
     else if (lengthSquaredA <= EPSILON)
     {
         s = 0.0f;
-        t = std::clamp(dotBR / lengthSquaredB, 0.0f, 1.0f);
+        t = std::clamp(dotBR / lengthSquaredB, 0.0, 1.0);
     }
     else if (lengthSquaredB <= EPSILON)
     {
         t = 0.0f;
-        s = std::clamp(-dotAR / lengthSquaredA, 0.0f, 1.0f);
+        s = std::clamp(-dotAR / lengthSquaredA, 0.0, 1.0);
     }
     else
     {
-        float denominator = lengthSquaredA * lengthSquaredB - dotAB * dotAB;
+        // Cross products retain the angular difference between nearly parallel segments.
+        const double crossX = dAy * dBz - dAz * dBy;
+        const double crossY = dAz * dBx - dAx * dBz;
+        const double crossZ = dAx * dBy - dAy * dBx;
+        const double denominator = crossX * crossX + crossY * crossY + crossZ * crossZ;
 
-        if (denominator > EPSILON * lengthSquaredA * lengthSquaredB)
-            s = std::clamp((dotAB * dotBR - dotAR * lengthSquaredB) / denominator, 0.0f, 1.0f);
-        else
-            s = 0.0f;
+        if (denominator > 0.0)
+        {
+            const double offsetCrossX = rz * dBy - ry * dBz;
+            const double offsetCrossY = rx * dBz - rz * dBx;
+            const double offsetCrossZ = ry * dBx - rx * dBy;
+            const double numerator = offsetCrossX * crossX + offsetCrossY * crossY + offsetCrossZ * crossZ;
+            s = std::clamp(numerator / denominator, 0.0, 1.0);
+        }
 
         t = (dotAB * s + dotBR) / lengthSquaredB;
 
         if (t < 0.0f)
         {
             t = 0.0f;
-            s = std::clamp(-dotAR / lengthSquaredA, 0.0f, 1.0f);
+            s = std::clamp(-dotAR / lengthSquaredA, 0.0, 1.0);
         }
         else if (t > 1.0f)
         {
             t = 1.0f;
-            s = std::clamp((dotAB - dotAR) / lengthSquaredA, 0.0f, 1.0f);
+            s = std::clamp((dotAB - dotAR) / lengthSquaredA, 0.0, 1.0);
         }
     }
-    float dx = rx + dAx * s - dBx * t;
-    float dy = ry + dAy * s - dBy * t;
-    float dz = rz + dAz * s - dBz * t;
-    float distanceSquared = dx * dx + dy * dy + dz * dz;
-    float radiusSum = a.radius + b.radius;
+    const double dx = rx + dAx * s - dBx * t;
+    const double dy = ry + dAy * s - dBy * t;
+    const double dz = rz + dAz * s - dBz * t;
+    const double distanceSquared = dx * dx + dy * dy + dz * dz;
+    const double radiusSum = static_cast<double>(a.radius) + b.radius;
 
     return distanceSquared <= radiusSum * radiusSum;
 }
